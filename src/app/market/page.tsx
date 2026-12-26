@@ -9,6 +9,7 @@ import { sendEvmPayment } from "@/lib/evmPay";
 
 interface Listing {
   id: string;
+  seller_user_id?: string | null;
   seller_wallet: string;
   face_value_usd: number;
   ask_price_usdc: number;
@@ -17,6 +18,14 @@ interface Listing {
   status: string;
   tx_hash: string | null;
   created_at: number;
+}
+
+interface UserKeyOption {
+  id: string;
+  key_prefix: string;
+  name: string;
+  remaining_usd: number;
+  status: string;
 }
 
 export default function MarketPage() {
@@ -36,6 +45,8 @@ export default function MarketPage() {
 
   // Create listing state
   const [showSell, setShowSell] = useState(false);
+  const [userKeys, setUserKeys] = useState<UserKeyOption[]>([]);
+  const [sourceKeyId, setSourceKeyId] = useState("");
   const [faceValue, setFaceValue] = useState("100");
   const [askPrice, setAskPrice] = useState("75");
   const [sellerWallet, setSellerWallet] = useState(user?.wallet_address || "");
@@ -44,6 +55,18 @@ export default function MarketPage() {
   useEffect(() => {
     if (user?.wallet_address) setSellerWallet(user.wallet_address);
   }, [user?.wallet_address]);
+
+  useEffect(() => {
+    if (!user) return;
+    fetch("/api/keys", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const active = (d?.keys || []).filter((k: UserKeyOption) => k.status === "active" && k.remaining_usd >= 5);
+        setUserKeys(active);
+        if (active[0] && !sourceKeyId) setSourceKeyId(active[0].id);
+      })
+      .catch(() => {});
+  }, [user, sourceKeyId]);
 
   const loadListings = async () => {
     setLoading(true);
@@ -130,6 +153,7 @@ export default function MarketPage() {
         faceValueUsd: Number(faceValue),
         askPriceUsdc: Number(askPrice),
         sellerWallet,
+        sourceApiKeyId: sourceKeyId || undefined,
       }),
     });
     const data = await res.json();
@@ -137,9 +161,14 @@ export default function MarketPage() {
       setSellMsg(data.error || "Failed to list credits (sign in first)");
       return;
     }
-    setSellMsg("Listing published to marketplace!");
+    setSellMsg("Credits escrowed & listing published to marketplace!");
     setShowSell(false);
     await loadListings();
+  };
+
+  const cancelListing = async (id: string) => {
+    const res = await fetch(`/api/market/${id}`, { method: "DELETE" });
+    if (res.ok) await loadListings();
   };
 
   return (
@@ -204,8 +233,26 @@ export default function MarketPage() {
       {showSell && (
         <form
           onSubmit={createListing}
-          className="rounded-3xl border border-[var(--border)] bg-[var(--bg-subtle)] p-6 grid grid-cols-1 sm:grid-cols-4 gap-4 items-end"
+          className="rounded-3xl border border-[var(--border)] bg-[var(--bg-subtle)] p-6 grid grid-cols-1 sm:grid-cols-5 gap-4 items-end"
         >
+          <div>
+            <label className="block text-xs text-[var(--fg-muted)] mb-1">Source API Key (Escrow)</label>
+            <select
+              value={sourceKeyId}
+              onChange={(e) => setSourceKeyId(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-mono"
+            >
+              {userKeys.length === 0 ? (
+                <option value="">No active key with ≥$5 balance</option>
+              ) : (
+                userKeys.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.key_prefix} (${k.remaining_usd.toFixed(2)})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
           <div>
             <label className="block text-xs text-[var(--fg-muted)] mb-1">Face Value ($ USD)</label>
             <input
@@ -242,7 +289,7 @@ export default function MarketPage() {
             Publish Listing
           </button>
           {sellMsg && (
-            <div className="sm:col-span-4 text-xs text-amber-600 dark:text-amber-400">{sellMsg}</div>
+            <div className="sm:col-span-5 text-xs text-amber-600 dark:text-amber-400">{sellMsg}</div>
           )}
         </form>
       )}
@@ -288,17 +335,28 @@ export default function MarketPage() {
               </div>
 
               {item.status === "open" ? (
-                <button
-                  onClick={() => {
-                    setActiveBuy(item);
-                    setBuyTxHash("");
-                    setBuyError("");
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
-                >
-                  <ShoppingBag className="h-4 w-4" />
-                  Buy for {item.ask_price_usdc} USDC
-                </button>
+                <div className="space-y-2">
+                  <button
+                    onClick={() => {
+                      setActiveBuy(item);
+                      setBuyTxHash("");
+                      setBuyError("");
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+                  >
+                    <ShoppingBag className="h-4 w-4" />
+                    Buy for {item.ask_price_usdc} USDC
+                  </button>
+                  {user && item.seller_user_id === user.id && (
+                    <button
+                      type="button"
+                      onClick={() => cancelListing(item.id)}
+                      className="w-full rounded-full border border-[var(--border)] py-2 text-xs text-[var(--fg-muted)] hover:border-red-500/40 hover:text-red-500 cursor-pointer"
+                    >
+                      Cancel &amp; Refund Escrow
+                    </button>
+                  )}
+                </div>
               ) : (
                 <div className="w-full text-center rounded-full border border-[var(--border)] py-2.5 text-xs text-[var(--fg-muted)]">
                   Sold

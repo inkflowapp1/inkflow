@@ -21,7 +21,8 @@ interface PayoutRow {
   id: string;
   amount_usd: number;
   wallet_address: string;
-  tx_hash: string;
+  status?: string;
+  tx_hash: string | null;
   created_at: number;
 }
 
@@ -97,7 +98,11 @@ export default function SellerPage() {
       setMsg(data.error || "Cashout failed");
       return;
     }
-    setMsg(`Cashed out $${data.amount_usd} to wallet! Tx: ${data.tx_hash.slice(0, 18)}...`);
+    setMsg(
+      data.tx_hash
+        ? `Cashed out $${data.amount_usd} to wallet! Tx: ${data.tx_hash.slice(0, 18)}...`
+        : `Payout queued ($${data.amount_usd} USDC) — settlement within 24h${data.email_sent ? " (confirmation email sent)" : ""}.`
+    );
     await loadData();
   };
 
@@ -164,6 +169,7 @@ export default function SellerPage() {
           >
             <option value="anthropic">Claude Code / Anthropic</option>
             <option value="openai">ChatGPT / OpenAI</option>
+            <option value="openrouter">OpenRouter</option>
             <option value="gemini">Gemini</option>
           </select>
         </div>
@@ -282,7 +288,9 @@ export default function SellerPage() {
                   <tr key={p.id}>
                     <td className="px-4 py-2">${p.amount_usd.toFixed(2)}</td>
                     <td className="px-4 py-2">{p.wallet_address.slice(0, 12)}...</td>
-                    <td className="px-4 py-2">{p.tx_hash?.slice(0, 18)}...</td>
+                    <td className="px-4 py-2">
+                      {p.tx_hash ? `${p.tx_hash.slice(0, 18)}...` : (p.status || "queued").toUpperCase()}
+                    </td>
                   </tr>
                 ))}
               </tbody>

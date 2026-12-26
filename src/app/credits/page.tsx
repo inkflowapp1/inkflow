@@ -234,11 +234,13 @@ export default function CreditsPage() {
 
           <button
             onClick={claimCredits}
-            disabled={loading || !position || liveAccrued < 0.01}
+            disabled={BRAND.tokenStatus === "coming_soon" || loading || !position || liveAccrued < 0.01}
             className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 text-white py-3 text-sm font-medium hover:bg-emerald-500 disabled:opacity-40 cursor-pointer"
           >
             <Sparkles className="h-4 w-4" />
-            Claim to API Key
+            {BRAND.tokenStatus === "coming_soon"
+              ? `Claim Activates at ${BRAND.tokenSymbol} Launch`
+              : "Claim to API Key"}
           </button>
         </div>
       </div>

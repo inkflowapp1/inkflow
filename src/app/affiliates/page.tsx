@@ -56,7 +56,11 @@ export default function AffiliatesPage() {
     const json = await res.json();
     if (!res.ok) setMsg(json.error || "Withdrawal failed");
     else {
-      setMsg(`Sent $${json.amount_usd} to your wallet! Tx: ${json.tx_hash.slice(0, 18)}...`);
+      setMsg(
+        json.tx_hash
+          ? `Sent $${json.amount_usd} to your wallet! Tx: ${json.tx_hash.slice(0, 18)}...`
+          : `Payout queued ($${json.amount_usd} USDC) — settlement within 24h${json.email_sent ? " (confirmation email sent)" : ""}.`
+      );
       await loadData();
     }
   };

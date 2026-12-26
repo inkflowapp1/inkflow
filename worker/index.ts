@@ -488,6 +488,39 @@ function computeAccrued(m: MiningRec): number {
   return Number(Math.min(BRAND.miningMaxUnclaimedUsd, m.accrued_usd + elapsedSec * (m.token_balance_usd / 604_800)).toFixed(6));
 }
 
+async function verifySellerCredential(
+  provider: string,
+  secret: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (provider === "openai") {
+      const r = await fetch("https://api.openai.com/v1/models", {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      return r.ok ? { ok: true } : { ok: false, error: `OpenAI rejected key (HTTP ${r.status})` };
+    }
+    if (provider === "anthropic") {
+      const r = await fetch("https://api.anthropic.com/v1/models", {
+        headers: { "x-api-key": secret, "anthropic-version": "2023-06-01" },
+      });
+      return r.ok ? { ok: true } : { ok: false, error: `Anthropic rejected key (HTTP ${r.status})` };
+    }
+    if (provider === "openrouter") {
+      const r = await fetch("https://openrouter.ai/api/v1/auth/key", {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      return r.ok ? { ok: true } : { ok: false, error: `OpenRouter rejected key (HTTP ${r.status})` };
+    }
+    if (provider === "gemini") {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(secret)}`);
+      return r.ok ? { ok: true } : { ok: false, error: `Gemini rejected key (HTTP ${r.status})` };
+    }
+    return { ok: false, error: "Unsupported provider" };
+  } catch {
+    return { ok: false, error: `Could not reach ${provider} to verify key` };
+  }
+}
+
 async function runUpstream(
   env: Env,
   state: State,
@@ -498,7 +531,7 @@ async function runUpstream(
 ) {
   const info = findModel(model);
   const seller = state.sellers
-    .filter((s) => s.provider === info.provider && s.status === "serving")
+    .filter((s) => (s.provider === info.provider || s.provider === "openrouter") && s.status === "serving")
     .sort((a, b) => a.requests_served - b.requests_served)[0];
 
   const anthropicKey = (
@@ -537,7 +570,11 @@ async function runUpstream(
   }
 
   // Live OpenRouter routing for OpenAI, Claude, and Gemini models
-  const openrouterKey = (env.OPENROUTER_API_KEY || "").trim() || null;
+  const openrouterKey = (
+    (seller?.provider === "openrouter" ? seller.credential_secret : null) ||
+    env.OPENROUTER_API_KEY ||
+    ""
+  ).trim() || null;
   if (openrouterKey && openrouterKey.length > 10) {
     const orMap: Record<string, string> = {
       "gpt-5.4": "openai/gpt-5.6-luna",
@@ -1726,6 +1763,12 @@ claude</pre>
           });
         }
         if (action === "claim") {
+          if (BRAND.tokenStatus === "coming_soon") {
+            return jsonRes(
+              { error: "$INKF token is Coming Soon — credit claiming activates automatically when the $INKF contract launches on Ink." },
+              400
+            );
+          }
           if (!pos) return jsonRes({ error: "No active mining position" }, 404);
           const amt = computeAccrued(pos);
           if (amt < 0.01) return jsonRes({ error: "Nothing to claim yet" }, 400);
@@ -1770,23 +1813,48 @@ claude</pre>
       }
       if (request.method === "POST") {
         if (!currentUser) return jsonRes({ error: "Sign in to list credits" }, 401);
-        const { faceValueUsd, askPriceUsdc, sellerWallet } = (await request.json()) as { faceValueUsd?: number; askPriceUsdc?: number; sellerWallet?: string };
+        const { faceValueUsd, askPriceUsdc, sellerWallet, sourceApiKeyId } = (await request.json()) as {
+          faceValueUsd?: number;
+          askPriceUsdc?: number;
+          sellerWallet?: string;
+          sourceApiKeyId?: string;
+        };
         const face = Number(faceValueUsd);
         const ask = Number(askPriceUsdc);
         const w = String(sellerWallet || currentUser.wallet_address || "").trim();
         if (!face || face < 5 || !ask || ask <= 0 || ask >= face || !/^0x[a-fA-F0-9]{40}$/.test(w)) {
           return jsonRes({ error: "Invalid listing parameters" }, 400);
         }
+        const sourceKey = state.api_keys.find(
+          (k) =>
+            k.user_id === currentUser.id &&
+            k.status === "active" &&
+            (sourceApiKeyId ? k.id === sourceApiKeyId : k.budget_usd - k.consumed_usd >= face)
+        );
+        if (!sourceKey) {
+          return jsonRes(
+            { error: "An active Inkflow API key with sufficient remaining credit balance is required to escrow a listing." },
+            400
+          );
+        }
+        const remaining = Number((sourceKey.budget_usd - sourceKey.consumed_usd).toFixed(4));
+        if (remaining < face) {
+          return jsonRes(
+            { error: `Selected API key only has $${remaining.toFixed(2)} remaining (need $${face.toFixed(2)} to escrow).` },
+            400
+          );
+        }
+        sourceKey.budget_usd = Number((sourceKey.budget_usd - face).toFixed(4));
         const id = genId("mkt");
         state.market.unshift({
           id,
           seller_user_id: currentUser.id,
           seller_wallet: w,
-          source_api_key_id: null,
+          source_api_key_id: sourceKey.id,
           face_value_usd: face,
           ask_price_usdc: ask,
           discount_pct: Math.round(((face - ask) / face) * 100),
-          tier: "both",
+          tier: sourceKey.tier || "both",
           status: "open",
           buyer_user_id: null,
           buyer_wallet: null,
@@ -1795,8 +1863,24 @@ claude</pre>
           sold_at: null,
         });
         await saveState(env, state);
-        return jsonRes({ ok: true, id });
+        return jsonRes({ ok: true, id, escrowed_from_key: sourceKey.key_prefix });
       }
+    }
+
+    const marketDeleteMatch = path.match(/^\/api\/market\/([^/]+)$/);
+    if (marketDeleteMatch && request.method === "DELETE") {
+      if (!currentUser) return jsonRes({ error: "Unauthorized" }, 401);
+      const idx = state.market.findIndex((m) => m.id === marketDeleteMatch[1] && m.seller_user_id === currentUser.id);
+      if (idx === -1) return jsonRes({ error: "Listing not found" }, 404);
+      const listing = state.market[idx];
+      if (listing.status !== "open") return jsonRes({ error: "Only open listings can be cancelled" }, 409);
+      if (listing.source_api_key_id) {
+        const src = state.api_keys.find((k) => k.id === listing.source_api_key_id);
+        if (src) src.budget_usd = Number((src.budget_usd + listing.face_value_usd).toFixed(4));
+      }
+      state.market.splice(idx, 1);
+      await saveState(env, state);
+      return jsonRes({ ok: true, refunded_usd: listing.face_value_usd });
     }
 
     const marketBuyMatch = path.match(/^\/api\/market\/([^/]+)\/buy$/);
@@ -1881,8 +1965,12 @@ claude</pre>
         const { provider, label, credential } = (await request.json()) as { provider?: string; label?: string; credential?: string };
         const p = String(provider || "").toLowerCase();
         const sec = String(credential || "").trim();
-        if (!["anthropic", "openai", "gemini"].includes(p) || sec.length < 8) {
-          return jsonRes({ error: "Valid provider and credential required" }, 400);
+        if (!["anthropic", "openai", "openrouter", "gemini"].includes(p) || sec.length < 8) {
+          return jsonRes({ error: "Valid provider and API key required" }, 400);
+        }
+        const check = await verifySellerCredential(p, sec);
+        if (!check.ok) {
+          return jsonRes({ error: check.error || "Upstream API key verification failed" }, 400);
         }
         const id = genId("sel");
         state.sellers.unshift({
@@ -1899,7 +1987,7 @@ claude</pre>
           created_at: Date.now(),
         });
         await saveState(env, state);
-        return jsonRes({ ok: true, id });
+        return jsonRes({ ok: true, id, verified: true });
       }
     }
 
