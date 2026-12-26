@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+.wrangler
+.tmp_server_routes
+data/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+inkflow-promo*.mp4
+inkflow-launch-post*.png

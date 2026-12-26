@@ -1,0 +1,13 @@
+services:
+  inkflow:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - inkflow_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  inkflow_data:

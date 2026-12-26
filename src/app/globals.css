@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #eceff5;
+  --bg-subtle: #f4f6fb;
+  --bg-card: #ffffff;
+  --bg-dark-panel: #0e101a;
+  --fg: #0d0f17;
+  --fg-muted: #5d6272;
+  --border: #dfe3ee;
+  --accent: #0d0f17;
+  --accent-fg: #ffffff;
+  --emerald: #10b981;
+  --brand-violet: #5b4bff;
+  --brand-blue: #00c2ff;
+  --brand-mint: #38e8b5;
+  --brand-peach: #9e6bff;
+  --brand-pink: #ff6bd6;
+}
+
+.dark {
+  --bg: #08090f;
+  --bg-subtle: #11131e;
+  --bg-card: #10121b;
+  --bg-dark-panel: #161927;
+  --fg: #f3f5fa;
+  --fg-muted: #9399ad;
+  --border: #222638;
+  --accent: #ffffff;
+  --accent-fg: #090b12;
+  --emerald: #34d399;
+  --brand-violet: #786aff;
+  --brand-blue: #22d3ee;
+  --brand-mint: #38e8b5;
+  --brand-peach: #b184ff;
+  --brand-pink: #ff7ae0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--brand-violet) 12%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--fg);
+  font-family: var(--font-grotesk), "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-mono,
+pre,
+code {
+  font-family: var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.display-hero {
+  letter-spacing: -0.055em;
+  line-height: 0.88;
+}
+
+.display-title {
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+}
+
+.bento-panel {
+  border-radius: 24px;
+  background: var(--bg-card);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  box-shadow: 0 1px 2px rgba(13, 15, 23, 0.03), 0 8px 28px rgba(91, 75, 255, 0.03);
+}
+
+@media (min-width: 768px) {
+  .bento-panel {
+    border-radius: 28px;
+  }
+}
+
+.ink-dark-panel {
+  background:
+    radial-gradient(60% 80% at 88% 14%, rgba(0, 194, 255, 0.16), transparent 65%),
+    radial-gradient(50% 70% at 12% 90%, rgba(91, 75, 255, 0.22), transparent 65%),
+    var(--bg-dark-panel);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 22s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes holo-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    filter: hue-rotate(0deg) saturate(1.08);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.02);
+    filter: hue-rotate(14deg) saturate(1.22);
+  }
+}
+
+.animate-holo-float {
+  animation: holo-float 6.5s ease-in-out infinite;
+}
+
+@keyframes orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-orbit-slow {
+  transform-origin: center;
+  animation: orbit-cw 28s linear infinite;
+}
+
+.animate-orbit-mid {
+  transform-origin: center;
+  animation: orbit-ccw 22s linear infinite;
+}
+
+.animate-orbit-fast {
+  transform-origin: center;
+  animation: orbit-cw 34s linear infinite;
+}
+
+@keyframes ribbon-flow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -420;
+  }
+}
+
+.animate-ribbon-flow {
+  animation: ribbon-flow 10s linear infinite;
+}
+
+.reveal-hidden {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}

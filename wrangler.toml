@@ -1,0 +1,24 @@
+name = "inkflow"
+main = "worker/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./out"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/v1/*"]
+
+[[kv_namespaces]]
+binding = "INKFLOW_KV"
+id = "2f9e56cf20c74b4d88cd2f02a946a981"
+
+[[durable_objects.bindings]]
+name = "INKFLOW_DB"
+class_name = "InkflowDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["InkflowDB"]
+
+[vars]
+PRIVY_APP_ID = "cmy3yp6i100wa0gjvxbszo1c5"
