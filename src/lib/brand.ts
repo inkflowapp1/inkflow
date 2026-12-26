@@ -8,6 +8,7 @@ export const BRAND = {
   apiBaseUrl: envVal("NEXT_PUBLIC_API_BASE_URL", "https://inkflow.trade"),
   xUrl: "https://x.com/inkflowtrade",
   xHandle: "@inkflowtrade",
+  githubUrl: "https://github.com/inkflowapp1/inkflow",
   tokenSymbol: envVal("NEXT_PUBLIC_TOKEN_SYMBOL", "$INKF"),
   tokenChain: envVal("NEXT_PUBLIC_TOKEN_CHAIN", "Ink"),
   tokenStatus: "coming_soon" as const,
