@@ -11,11 +11,13 @@ export const BRAND = {
   githubUrl: "https://github.com/inkflowapp1/inkflow",
   tokenSymbol: envVal("NEXT_PUBLIC_TOKEN_SYMBOL", "$INKF"),
   tokenChain: envVal("NEXT_PUBLIC_TOKEN_CHAIN", "Ink"),
-  tokenStatus: "coming_soon" as const,
+  tokenStatus: "live" as "live" | "coming_soon",
   tokenAddress: envVal(
     "NEXT_PUBLIC_TOKEN_ADDRESS",
-    "0x75d658f8101fBE6DC217FBba7E20a0312af5Fa2E"
+    "0x39FFeD9799c704E5327E8bD0Da3F15afe6454458"
   ),
+  tokenBuyUrl: "https://www.hookit.fun/token/0x39FFeD9799c704E5327E8bD0Da3F15afe6454458",
+  tokenChartUrl: "https://dexscreener.com/ink/0x4761a09c8d4e9b0ce6acdb3de6e95aa3b47490bb6f2d9ad9cde2dc6dbf165b67",
   sellerSharePct: 70,
   affiliateSharePct: 12,
   miningMaxUnclaimedUsd: 500,

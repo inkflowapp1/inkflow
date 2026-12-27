@@ -1706,18 +1706,63 @@ claude</pre>
       });
     }
 
+async function fetchInkfPriceUsd(tokenAddress: string): Promise<number | null> {
+  try {
+    const r = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${tokenAddress}`);
+    if (!r.ok) return null;
+    const d = (await r.json()) as { pairs?: Array<{ chainId?: string; priceUsd?: string; liquidity?: { usd?: number } }> };
+    const pairs = (d.pairs || []).filter((p) => p.priceUsd && Number(p.priceUsd) > 0);
+    if (!pairs.length) return null;
+    pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
+    const px = Number(pairs[0].priceUsd);
+    return Number.isFinite(px) && px > 0 ? px : null;
+  } catch {
+    return null;
+  }
+}
+
     // --- /api/credits ---
     if (path === "/api/credits") {
       if (request.method === "GET") {
         const w = url.searchParams.get("wallet") || currentUser?.wallet_address;
-        if (!w) return jsonRes({ position: null });
+        const inkfPriceUsd = await fetchInkfPriceUsd(BRAND.tokenAddress);
+        if (!w) {
+          return jsonRes({
+            position: null,
+            token_address: BRAND.tokenAddress,
+            token_status: BRAND.tokenStatus,
+            inkf_price_usd: inkfPriceUsd,
+          });
+        }
         const pos = state.mining.find((m) => m.wallet_address.toLowerCase() === w.toLowerCase());
-        const onchainEth = /^0x[a-fA-F0-9]{40}$/.test(w) ? await fetchInkNativeBalanceEth(w) : null;
-        const onchainInkf = /^0x[a-fA-F0-9]{40}$/.test(w) ? await fetchInkErc20Balance(w, BRAND.tokenAddress, 18) : null;
-        if (!pos) return jsonRes({ position: null, onchain_ink_eth: onchainEth, onchain_inkf: onchainInkf });
+        const [onchainEth, onchainInkf] = /^0x[a-fA-F0-9]{40}$/.test(w)
+          ? await Promise.all([
+              fetchInkNativeBalanceEth(w),
+              fetchInkErc20Balance(w, BRAND.tokenAddress, 18),
+            ])
+          : [null, null];
+        const onchainInkfUsd =
+          onchainInkf !== null && inkfPriceUsd !== null
+            ? Number((onchainInkf * inkfPriceUsd).toFixed(2))
+            : null;
+        if (!pos) {
+          return jsonRes({
+            position: null,
+            token_address: BRAND.tokenAddress,
+            token_status: BRAND.tokenStatus,
+            onchain_ink_eth: onchainEth,
+            onchain_inkf: onchainInkf,
+            inkf_price_usd: inkfPriceUsd,
+            onchain_inkf_usd: onchainInkfUsd,
+          });
+        }
         return jsonRes({
+          token_address: BRAND.tokenAddress,
+          token_status: BRAND.tokenStatus,
           onchain_ink_eth: onchainEth,
           onchain_inkf: onchainInkf,
+          inkf_price_usd: inkfPriceUsd,
+          onchain_inkf_usd: onchainInkfUsd,
           position: {
             ...pos,
             accrued_usd: computeAccrued(pos),
@@ -1728,18 +1773,25 @@ claude</pre>
         });
       }
       if (request.method === "POST") {
-        const { action, wallet, holdUsd } = (await request.json()) as { action?: string; wallet?: string; holdUsd?: number };
+        const { action, wallet } = (await request.json()) as { action?: string; wallet?: string };
         const w = String(wallet || currentUser?.wallet_address || "").trim();
         if (!/^0x[a-fA-F0-9]{40}$/.test(w)) return jsonRes({ error: "Invalid EVM wallet" }, 400);
         let pos = state.mining.find((m) => m.wallet_address.toLowerCase() === w.toLowerCase());
         if (action === "sync") {
-          const bal = Math.max(0, Number(holdUsd) || 100);
+          const [onchainInkf, inkfPriceUsd] = await Promise.all([
+            fetchInkErc20Balance(w, BRAND.tokenAddress, 18),
+            fetchInkfPriceUsd(BRAND.tokenAddress),
+          ]);
+          if (onchainInkf === null || inkfPriceUsd === null) {
+            return jsonRes({ error: "Could not read live $INKF balance or price on Ink. Please retry." }, 502);
+          }
+          const bal = Number((onchainInkf * inkfPriceUsd).toFixed(2));
           if (!pos) {
             pos = {
               wallet_address: w,
               user_id: currentUser?.id || null,
               token_balance_usd: bal,
-              accrued_usd: bal >= BRAND.miningMinHoldUsd ? Number(Math.min(BRAND.miningMaxUnclaimedUsd, (bal / 7) * 0.25).toFixed(4)) : 0,
+              accrued_usd: 0,
               total_claimed_usd: 0,
               last_updated_at: Date.now(),
               created_at: Date.now(),
@@ -1748,11 +1800,15 @@ claude</pre>
           } else {
             pos.accrued_usd = computeAccrued(pos);
             pos.token_balance_usd = bal;
+            if (currentUser?.id && !pos.user_id) pos.user_id = currentUser.id;
             pos.last_updated_at = Date.now();
           }
           await saveState(env, state);
           return jsonRes({
             ok: true,
+            onchain_inkf: onchainInkf,
+            inkf_price_usd: inkfPriceUsd,
+            onchain_inkf_usd: bal,
             position: {
               ...pos,
               accrued_usd: computeAccrued(pos),
@@ -1763,19 +1819,31 @@ claude</pre>
           });
         }
         if (action === "claim") {
-          if (BRAND.tokenStatus === "coming_soon") {
+          if (!currentUser || !currentUser.wallet_address || currentUser.wallet_address.toLowerCase() !== w.toLowerCase()) {
+            return jsonRes({ error: "Sign in with this exact wallet to claim mined $INKF credits." }, 401);
+          }
+          if (!pos) return jsonRes({ error: "No active mining position. Sync your on-chain $INKF balance first." }, 404);
+          const [onchainInkf, inkfPriceUsd] = await Promise.all([
+            fetchInkErc20Balance(w, BRAND.tokenAddress, 18),
+            fetchInkfPriceUsd(BRAND.tokenAddress),
+          ]);
+          if (onchainInkf !== null && inkfPriceUsd !== null) {
+            pos.accrued_usd = computeAccrued(pos);
+            pos.token_balance_usd = Number((onchainInkf * inkfPriceUsd).toFixed(2));
+            pos.last_updated_at = Date.now();
+          }
+          if (pos.token_balance_usd < BRAND.miningMinHoldUsd) {
             return jsonRes(
-              { error: "$INKF token is Coming Soon — credit claiming activates automatically when the $INKF contract launches on Ink." },
+              { error: `Hold at least $${BRAND.miningMinHoldUsd} of $INKF on Ink to claim (current: $${pos.token_balance_usd.toFixed(2)}).` },
               400
             );
           }
-          if (!pos) return jsonRes({ error: "No active mining position" }, 404);
           const amt = computeAccrued(pos);
-          if (amt < 0.01) return jsonRes({ error: "Nothing to claim yet" }, 400);
+          if (amt < 0.01) return jsonRes({ error: "Nothing to claim yet (min $0.01 accrued)." }, 400);
           pos.accrued_usd = 0;
           pos.total_claimed_usd = Number((pos.total_claimed_usd + amt).toFixed(4));
           pos.last_updated_at = Date.now();
-          const existingKey = currentUser ? state.api_keys.find((k) => k.user_id === currentUser.id && k.status === "active") : undefined;
+          const existingKey = state.api_keys.find((k) => k.user_id === currentUser.id && k.status === "active");
           let keyVal = "";
           if (existingKey) {
             existingKey.budget_usd = Number((existingKey.budget_usd + amt).toFixed(4));
@@ -1785,7 +1853,7 @@ claude</pre>
             keyVal = full;
             state.api_keys.unshift({
               id: genId("key"),
-              user_id: currentUser?.id || pos.user_id || null,
+              user_id: currentUser.id,
               key_value: full,
               key_prefix: prefix,
               name: `Mined $INKF Credits (${w.slice(0, 6)}...${w.slice(-4)})`,

@@ -22,12 +22,12 @@ Inkflow is a production AI inference gateway and crypto-native billing platform 
 - **Free Chat & Multi-Thread Web Chat** — Try frontier models with live streaming at `/free-chat` (no account required) or use your `sk-ink-...` key in `/chat`.
 - **Dashboard, Setup Snippets & Live Playground** — Manage API keys, copy 1-click setup snippets for Claude Code / Codex / SDKs, and test `/v1` endpoints directly at `/dashboard`.
 - **Usage Analytics & CSV Export** — Per-model spend breakdown, latency metrics, and CSV export at `/usage`.
-- **P2P Credits Marketplace** — Buy and list unused API credits with on-chain USDC verification at `/market`.
-- **Seller Pool (70%) & Affiliates (12%)** — Earn revenue share or referral commissions with queued USDC payouts and transactional email alerts.
+- **P2P Credits Marketplace** — Buy and list escrowed API key credits with on-chain USDC verification and cancellation refunds at `/market`.
+- **Seller Pool (70%) & Affiliates (12%)** — Live provider API key verification (OpenAI, Anthropic, OpenRouter, Gemini), revenue share, and queued USDC payouts with email alerts.
 - **Wallet & Social Auth** — Privy authentication (Email, Google, X, EVM wallet) plus EIP-191 SIWE wallet verification.
 - **ACID SQLite Persistence** — Powered by Cloudflare Workers + Durable Objects SQLite (`InkflowDB`).
 - **Admin Console (`/admin`)** — Treasury-wallet-gated dashboard for revenue KPIs, orders, API key controls, and 1-click USDC payout settlement.
-- **`$INKF` Credit Mining (Coming Soon)** — On-chain Ink L2 balance reader and credit mining simulator at `/credits`.
+- **`$INKF` Credit Mining (Live on Ink)** — Real-time on-chain ERC-20 `$INKF` balance (`0x39FFeD9799c704E5327E8bD0Da3F15afe6454458`) × live DexScreener price verification and API credit claiming at `/credits`.
 
 ---
 
@@ -92,7 +92,7 @@ curl https://inkflow.trade/v1/chat/completions \
 │   │                     # free-chat, chat, dashboard, usage, credits, market,
 │   │                     # seller, affiliates, docs, login, admin)
 │   ├── components/       # UI shell, Privy/App provider, wallet modal, artwork
-│   └── lib/              # Models, plans, auth, EVM payment helpers, gateway utils
+│   └── lib/              # Brand config, models, plans, EVM payment helpers
 ├── worker/
 │   ├── index.ts          # Cloudflare Worker: /v1 gateway, /api routes, on-chain
 │   │                     # EVM verifier, Privy JWKS + SIWE auth, Resend emails
@@ -158,6 +158,8 @@ npx wrangler deploy
 - **Website**: [https://inkflow.trade](https://inkflow.trade)
 - **Docs**: [https://inkflow.trade/docs](https://inkflow.trade/docs)
 - **Free Chat**: [https://inkflow.trade/free-chat](https://inkflow.trade/free-chat)
+- **Buy `$INKF` (Hookit)**: [https://www.hookit.fun/token/0x39FFeD9799c704E5327E8bD0Da3F15afe6454458](https://www.hookit.fun/token/0x39FFeD9799c704E5327E8bD0Da3F15afe6454458)
+- **Chart (DexScreener)**: [https://dexscreener.com/ink/0x4761a09c8d4e9b0ce6acdb3de6e95aa3b47490bb6f2d9ad9cde2dc6dbf165b67](https://dexscreener.com/ink/0x4761a09c8d4e9b0ce6acdb3de6e95aa3b47490bb6f2d9ad9cde2dc6dbf165b67)
 - **X (Twitter)**: [@inkflowtrade](https://x.com/inkflowtrade)
 
 ---

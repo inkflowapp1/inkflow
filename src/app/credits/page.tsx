@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Coins, Wallet, Check, Copy, Sparkles, ArrowRight } from "lucide-react";
+import { Coins, Wallet, Check, Copy, Sparkles, ArrowRight, ExternalLink, RefreshCw } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { BRAND } from "@/lib/brand";
 
@@ -17,15 +17,20 @@ interface MiningPosition {
 }
 
 export default function CreditsPage() {
-  const { user } = useApp();
+  const { user, openLogin } = useApp();
   const [wallet, setWallet] = useState(user?.wallet_address || "");
-  const [holdUsd, setHoldUsd] = useState(200);
   const [position, setPosition] = useState<MiningPosition | null>(null);
-  const [onchain, setOnchain] = useState<{ eth: number | null; inkf: number | null }>({ eth: null, inkf: null });
+  const [onchain, setOnchain] = useState<{
+    eth: number | null;
+    inkf: number | null;
+    priceUsd: number | null;
+    usdValue: number | null;
+  }>({ eth: null, inkf: null, priceUsd: null, usdValue: null });
   const [liveAccrued, setLiveAccrued] = useState(0);
   const [loading, setLoading] = useState(false);
   const [claimedKey, setClaimedKey] = useState<{ key: string; amount: number } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedCa, setCopiedCa] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -33,27 +38,30 @@ export default function CreditsPage() {
   }, [user]);
 
   const loadPosition = async (w: string) => {
-    if (!/^0x[a-fA-F0-9]{40}$/.test(w)) return;
-    const res = await fetch(`/api/credits?wallet=${encodeURIComponent(w)}`, { cache: "no-store" });
+    const query = /^0x[a-fA-F0-9]{40}$/.test(w) ? `?wallet=${encodeURIComponent(w)}` : "";
+    const res = await fetch(`/api/credits${query}`, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setOnchain({
         eth: typeof data.onchain_ink_eth === "number" ? data.onchain_ink_eth : null,
         inkf: typeof data.onchain_inkf === "number" ? data.onchain_inkf : null,
+        priceUsd: typeof data.inkf_price_usd === "number" ? data.inkf_price_usd : null,
+        usdValue: typeof data.onchain_inkf_usd === "number" ? data.onchain_inkf_usd : null,
       });
       if (data.position) {
         setPosition(data.position);
         setLiveAccrued(data.position.accrued_usd);
-        setHoldUsd(data.position.token_balance_usd);
+      } else {
+        setPosition(null);
+        setLiveAccrued(0);
       }
     }
   };
 
   useEffect(() => {
     loadPosition(wallet);
-  }, []);
+  }, [wallet]);
 
-  // Tick live accrued credits every second
   useEffect(() => {
     if (!position || position.rate_per_sec <= 0) return;
     const timer = setInterval(() => {
@@ -71,12 +79,18 @@ export default function CreditsPage() {
       const res = await fetch("/api/credits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "sync", wallet, holdUsd }),
+        body: JSON.stringify({ action: "sync", wallet }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Sync failed");
       setPosition(data.position);
       setLiveAccrued(data.position.accrued_usd);
+      setOnchain((prev) => ({
+        ...prev,
+        inkf: typeof data.onchain_inkf === "number" ? data.onchain_inkf : prev.inkf,
+        priceUsd: typeof data.inkf_price_usd === "number" ? data.inkf_price_usd : prev.priceUsd,
+        usdValue: typeof data.onchain_inkf_usd === "number" ? data.onchain_inkf_usd : prev.usdValue,
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
     } finally {
@@ -106,29 +120,83 @@ export default function CreditsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 py-14 space-y-10">
-      <div className="max-w-2xl space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs font-mono text-[var(--fg-muted)]">( Credits · {BRAND.tokenChain} )</p>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-violet)]/35 bg-[var(--brand-violet)]/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--brand-violet)]">
-            {BRAND.tokenSymbol} Token · Coming Soon
-          </span>
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+        <div className="max-w-2xl space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-mono text-[var(--fg-muted)]">( Credits · {BRAND.tokenChain} )</p>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {BRAND.tokenSymbol} Live on {BRAND.tokenChain}
+              {onchain.priceUsd !== null ? ` · $${onchain.priceUsd.toFixed(7)}` : ""}
+            </span>
+          </div>
+          <h1 className="text-4xl font-semibold tracking-tight">Mine free API credits.</h1>
+          <p className="text-sm sm:text-base text-[var(--fg-muted)]">
+            Hold at least ${BRAND.miningMinHoldUsd} of {BRAND.tokenSymbol} on {BRAND.tokenChain} and earn live API credits every second — hold $50, earn $50/week. Balances and prices are verified directly on-chain.
+          </p>
         </div>
-        <h1 className="text-4xl font-semibold tracking-tight">Free API credits.</h1>
-        <p className="text-sm sm:text-base text-[var(--fg-muted)]">
-          Hold {BRAND.tokenSymbol} on {BRAND.tokenChain} and earn API credits every second — hold $50, earn $50/week. {BRAND.tokenSymbol} TGE is coming soon; preview your earning rate and claim sandbox mining credits below while Ink L2 RPC balance checks run live.
-        </p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={BRAND.tokenBuyUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:opacity-90"
+          >
+            Buy {BRAND.tokenSymbol} <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+          <a
+            href={BRAND.tokenChartUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-4 py-2.5 text-xs font-medium hover:border-[var(--fg)]"
+          >
+            DexScreener <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </div>
+
+      {/* Contract Bar */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+        <span className="text-[var(--fg-muted)]">
+          {BRAND.tokenSymbol} Contract ({BRAND.tokenChain}):{" "}
+          <strong className="text-[var(--fg)] break-all">{BRAND.tokenAddress}</strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(BRAND.tokenAddress);
+            setCopiedCa(true);
+            setTimeout(() => setCopiedCa(false), 1500);
+          }}
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] cursor-pointer"
+        >
+          {copiedCa ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+          {copiedCa ? "Copied CA" : "Copy CA"}
+        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7 rounded-3xl border border-[var(--border)] bg-[var(--bg-card)] p-7 space-y-5">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Wallet className="h-4 w-4" /> Connect & Verify {BRAND.tokenSymbol} Holding
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <Wallet className="h-4 w-4" /> Verify On-Chain {BRAND.tokenSymbol} Holding
+            </h2>
+            {!user?.wallet_address && (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="text-xs font-medium underline cursor-pointer"
+              >
+                Connect Wallet
+              </button>
+            )}
+          </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-[var(--fg-muted)] mb-1.5">
-                EVM Wallet Address (read-only, no gas)
+                EVM Wallet Address on {BRAND.tokenChain} (read-only, no gas)
               </label>
               <input
                 type="text"
@@ -137,58 +205,27 @@ export default function CreditsPage() {
                 placeholder="0x..."
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 font-mono text-sm outline-none"
               />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 font-mono text-[11px] text-[var(--fg-muted)]">
-                <span>
-                  Ink L2 RPC:{" "}
-                  <strong className="text-[var(--fg)]">
-                    {onchain.eth !== null ? `${onchain.eth} ETH` : "—"}
-                  </strong>{" "}
-                  ·{" "}
-                  <strong className="text-[var(--fg)]">
-                    {BRAND.tokenStatus === "coming_soon"
-                      ? `${BRAND.tokenSymbol} Coming Soon`
-                      : onchain.inkf !== null
-                      ? `${onchain.inkf} ${BRAND.tokenSymbol}`
-                      : "—"}
-                  </strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => loadPosition(wallet)}
-                  className="underline hover:text-[var(--fg)] cursor-pointer"
-                >
-                  Refresh RPC
-                </button>
-              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--fg-muted)] mb-1.5">
-                {BRAND.tokenSymbol} Holding Value (USD · min ${BRAND.miningMinHoldUsd})
-              </label>
-              <div className="grid grid-cols-4 gap-2 mb-2">
-                {[50, 100, 200, 350].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setHoldUsd(v)}
-                    className={`rounded-xl border py-2 text-xs font-medium cursor-pointer ${
-                      holdUsd === v
-                        ? "border-[var(--fg)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                        : "border-[var(--border)] hover:bg-[var(--bg-subtle)]"
-                    }`}
-                  >
-                    ${v}
-                  </button>
-                ))}
+            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4 font-mono">
+              <div>
+                <div className="text-[10px] uppercase text-[var(--fg-muted)]">ETH (Ink)</div>
+                <div className="text-sm font-semibold mt-0.5">
+                  {onchain.eth !== null ? onchain.eth : "—"}
+                </div>
               </div>
-              <input
-                type="number"
-                min={0}
-                value={holdUsd}
-                onChange={(e) => setHoldUsd(Number(e.target.value))}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm outline-none"
-              />
+              <div>
+                <div className="text-[10px] uppercase text-[var(--fg-muted)]">{BRAND.tokenSymbol} Balance</div>
+                <div className="text-sm font-semibold mt-0.5">
+                  {onchain.inkf !== null ? onchain.inkf.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-[var(--fg-muted)]">Holding Value</div>
+                <div className="text-sm font-semibold mt-0.5 text-emerald-600 dark:text-emerald-400">
+                  {onchain.usdValue !== null ? `$${onchain.usdValue.toFixed(2)}` : "—"}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -200,10 +237,11 @@ export default function CreditsPage() {
 
           <button
             onClick={syncHolding}
-            disabled={loading}
-            className="w-full rounded-full bg-[var(--accent)] py-3 text-sm font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            disabled={loading || !/^0x[a-fA-F0-9]{40}$/.test(wallet)}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-3 text-sm font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
-            {loading ? "Syncing..." : "Start / Sync Mining Position"}
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            {loading ? "Verifying On-Chain..." : `Sync On-Chain ${BRAND.tokenSymbol} Holding`}
           </button>
         </div>
 
@@ -222,6 +260,10 @@ export default function CreditsPage() {
 
             <div className="space-y-1.5 text-xs text-[var(--fg-muted)] font-mono">
               <div className="flex justify-between">
+                <span>Verified holding</span>
+                <span className="text-[var(--fg)]">${position?.token_balance_usd.toFixed(2) || "0.00"}</span>
+              </div>
+              <div className="flex justify-between">
                 <span>Weekly earn rate</span>
                 <span className="text-[var(--fg)]">${position?.weekly_rate_usd.toFixed(2) || "0.00"} / wk</span>
               </div>
@@ -234,13 +276,11 @@ export default function CreditsPage() {
 
           <button
             onClick={claimCredits}
-            disabled={BRAND.tokenStatus === "coming_soon" || loading || !position || liveAccrued < 0.01}
+            disabled={loading || !position || liveAccrued < 0.01}
             className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 text-white py-3 text-sm font-medium hover:bg-emerald-500 disabled:opacity-40 cursor-pointer"
           >
             <Sparkles className="h-4 w-4" />
-            {BRAND.tokenStatus === "coming_soon"
-              ? `Claim Activates at ${BRAND.tokenSymbol} Launch`
-              : "Claim to API Key"}
+            Claim to API Key
           </button>
         </div>
       </div>

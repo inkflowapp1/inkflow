@@ -526,9 +526,14 @@ wire_api = "responses"`,
               >
                 Start mining
               </Link>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-violet)]/35 bg-[var(--brand-violet)]/10 px-5 py-3 text-sm font-medium text-[var(--brand-violet)]">
-                {BRAND.tokenSymbol} · Coming Soon
-              </span>
+              <a
+                href={BRAND.tokenBuyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-violet)]/40 bg-[var(--brand-violet)]/10 px-5 py-3 text-sm font-medium text-[var(--brand-violet)] hover:bg-[var(--brand-violet)]/20 transition-colors"
+              >
+                Buy {BRAND.tokenSymbol}
+              </a>
               <button
                 onClick={quickConnectWallet}
                 disabled={walletBusy}
@@ -580,7 +585,7 @@ wire_api = "responses"`,
             ))}
 
             <p className="pt-2 font-mono text-[10px] uppercase tracking-[0.07em] text-[var(--fg-muted)]">
-              {BRAND.tokenSymbol} (Coming Soon on {BRAND.tokenChain}) · ${BRAND.miningMinHoldUsd} minimum · ${BRAND.miningMaxUnclaimedUsd} max unclaimed per wallet
+              {BRAND.tokenSymbol} live on {BRAND.tokenChain} ({BRAND.tokenAddress.slice(0, 6)}...{BRAND.tokenAddress.slice(-4)}) · ${BRAND.miningMinHoldUsd} minimum · ${BRAND.miningMaxUnclaimedUsd} max unclaimed per wallet
             </p>
           </div>
         </section>
