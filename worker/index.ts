@@ -993,26 +993,37 @@ async function checkRateLimit(env: Env, key: string, maxPerMin: number): Promise
   }
 }
 
+const INK_RPCS = [EVM_CHAINS.ink.rpc, "https://rpc-qnd.inkonchain.com"];
+
 async function fetchInkNativeBalanceEth(wallet: string): Promise<number | null> {
-  try {
-    const hex = (await rpcCall(EVM_CHAINS.ink.rpc, "eth_getBalance", [wallet, "latest"])) as string;
-    if (!hex || typeof hex !== "string") return null;
-    return Number((Number(BigInt(hex)) / 1e18).toFixed(6));
-  } catch {
-    return null;
+  for (const rpc of INK_RPCS) {
+    try {
+      const hex = (await rpcCall(rpc, "eth_getBalance", [wallet, "latest"])) as string;
+      if (hex && typeof hex === "string") {
+        return Number((Number(BigInt(hex)) / 1e18).toFixed(6));
+      }
+    } catch {
+      // try next RPC
+    }
   }
+  return null;
 }
 
 async function fetchInkErc20Balance(wallet: string, tokenAddress: string, decimals = 18): Promise<number | null> {
-  try {
-    if (!/^0x[a-fA-F0-9]{40}$/.test(tokenAddress) || !/^0x[a-fA-F0-9]{40}$/.test(wallet)) return null;
-    const data = `0x70a08231${wallet.slice(2).toLowerCase().padStart(64, "0")}`;
-    const hex = (await rpcCall(EVM_CHAINS.ink.rpc, "eth_call", [{ to: tokenAddress, data }, "latest"])) as string;
-    if (!hex || typeof hex !== "string" || hex === "0x") return 0;
-    return Number((Number(BigInt(hex)) / Math.pow(10, decimals)).toFixed(4));
-  } catch {
-    return null;
+  if (!/^0x[a-fA-F0-9]{40}$/.test(tokenAddress) || !/^0x[a-fA-F0-9]{40}$/.test(wallet)) return null;
+  const data = `0x70a08231${wallet.slice(2).toLowerCase().padStart(64, "0")}`;
+  for (const rpc of INK_RPCS) {
+    try {
+      const hex = (await rpcCall(rpc, "eth_call", [{ to: tokenAddress, data }, "latest"])) as string;
+      if (hex && typeof hex === "string") {
+        if (hex === "0x") return 0;
+        return Number((Number(BigInt(hex)) / Math.pow(10, decimals)).toFixed(4));
+      }
+    } catch {
+      // try next RPC
+    }
   }
+  return null;
 }
 
 export default {
@@ -1706,26 +1717,102 @@ claude</pre>
       });
     }
 
-async function fetchInkfPriceUsd(tokenAddress: string): Promise<number | null> {
+async function fetchInkfPriceUsd(env: Env, tokenAddress: string): Promise<number | null> {
+  const addrLower = tokenAddress.toLowerCase();
+  const freshKey = `price:inkf:${addrLower}`;
+  const staleKey = `price:inkf:last:${addrLower}`;
   try {
-    const r = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${tokenAddress}`);
-    if (!r.ok) return null;
-    const d = (await r.json()) as { pairs?: Array<{ chainId?: string; priceUsd?: string; liquidity?: { usd?: number } }> };
-    const pairs = (d.pairs || []).filter((p) => p.priceUsd && Number(p.priceUsd) > 0);
-    if (!pairs.length) return null;
-    pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
-    const px = Number(pairs[0].priceUsd);
-    return Number.isFinite(px) && px > 0 ? px : null;
+    const cached = await env.INKFLOW_KV.get(freshKey);
+    if (cached) {
+      const n = Number(cached);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
   } catch {
-    return null;
+    // ignore cache error
   }
+
+  const headers = { Accept: "application/json", "User-Agent": "Inkflow/1.0" };
+  let px: number | null = null;
+
+  // 1) DexScreener v1 token-pairs on Ink
+  try {
+    const r = await fetch(`https://api.dexscreener.com/token-pairs/v1/ink/${tokenAddress}`, { headers });
+    if (r.ok) {
+      const arr = (await r.json()) as Array<{ priceUsd?: string; liquidity?: { usd?: number } }>;
+      if (Array.isArray(arr)) {
+        const pairs = arr.filter((p) => p.priceUsd && Number(p.priceUsd) > 0);
+        if (pairs.length) {
+          pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
+          const n = Number(pairs[0].priceUsd);
+          if (Number.isFinite(n) && n > 0) px = n;
+        }
+      }
+    }
+  } catch {
+    // try next source
+  }
+
+  // 2) DexScreener latest/dex/tokens
+  if (px === null) {
+    try {
+      const r = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${tokenAddress}`, { headers });
+      if (r.ok) {
+        const d = (await r.json()) as { pairs?: Array<{ priceUsd?: string; liquidity?: { usd?: number } }> };
+        const pairs = (d.pairs || []).filter((p) => p.priceUsd && Number(p.priceUsd) > 0);
+        if (pairs.length) {
+          pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
+          const n = Number(pairs[0].priceUsd);
+          if (Number.isFinite(n) && n > 0) px = n;
+        }
+      }
+    } catch {
+      // try next source
+    }
+  }
+
+  // 3) GeckoTerminal Ink token price
+  if (px === null) {
+    try {
+      const r = await fetch(`https://api.geckoterminal.com/api/v2/networks/ink/tokens/${addrLower}`, { headers });
+      if (r.ok) {
+        const d = (await r.json()) as { data?: { attributes?: { price_usd?: string } } };
+        const n = Number(d.data?.attributes?.price_usd);
+        if (Number.isFinite(n) && n > 0) px = n;
+      }
+    } catch {
+      // fall through to stale cache
+    }
+  }
+
+  if (px !== null) {
+    try {
+      await Promise.all([
+        env.INKFLOW_KV.put(freshKey, String(px), { expirationTtl: 60 }),
+        env.INKFLOW_KV.put(staleKey, String(px), { expirationTtl: 86_400 }),
+      ]);
+    } catch {
+      // ignore cache write error
+    }
+    return px;
+  }
+
+  try {
+    const stale = await env.INKFLOW_KV.get(staleKey);
+    if (stale) {
+      const n = Number(stale);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
     // --- /api/credits ---
     if (path === "/api/credits") {
       if (request.method === "GET") {
         const w = url.searchParams.get("wallet") || currentUser?.wallet_address;
-        const inkfPriceUsd = await fetchInkfPriceUsd(BRAND.tokenAddress);
+        const inkfPriceUsd = await fetchInkfPriceUsd(env, BRAND.tokenAddress);
         if (!w) {
           return jsonRes({
             position: null,
@@ -1780,7 +1867,7 @@ async function fetchInkfPriceUsd(tokenAddress: string): Promise<number | null> {
         if (action === "sync") {
           const [onchainInkf, inkfPriceUsd] = await Promise.all([
             fetchInkErc20Balance(w, BRAND.tokenAddress, 18),
-            fetchInkfPriceUsd(BRAND.tokenAddress),
+            fetchInkfPriceUsd(env, BRAND.tokenAddress),
           ]);
           if (onchainInkf === null || inkfPriceUsd === null) {
             return jsonRes({ error: "Could not read live $INKF balance or price on Ink. Please retry." }, 502);
@@ -1825,7 +1912,7 @@ async function fetchInkfPriceUsd(tokenAddress: string): Promise<number | null> {
           if (!pos) return jsonRes({ error: "No active mining position. Sync your on-chain $INKF balance first." }, 404);
           const [onchainInkf, inkfPriceUsd] = await Promise.all([
             fetchInkErc20Balance(w, BRAND.tokenAddress, 18),
-            fetchInkfPriceUsd(BRAND.tokenAddress),
+            fetchInkfPriceUsd(env, BRAND.tokenAddress),
           ]);
           if (onchainInkf !== null && inkfPriceUsd !== null) {
             pos.accrued_usd = computeAccrued(pos);

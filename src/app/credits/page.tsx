@@ -207,22 +207,22 @@ export default function CreditsPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4 font-mono">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4 font-mono">
+              <div className="min-w-0 flex items-center justify-between sm:block">
                 <div className="text-[10px] uppercase text-[var(--fg-muted)]">ETH (Ink)</div>
-                <div className="text-sm font-semibold mt-0.5">
+                <div className="text-sm font-semibold sm:mt-0.5 tabular-nums">
                   {onchain.eth !== null ? onchain.eth : "—"}
                 </div>
               </div>
-              <div>
+              <div className="min-w-0 flex items-center justify-between sm:block border-t border-[var(--border)]/60 pt-2.5 sm:border-t-0 sm:pt-0">
                 <div className="text-[10px] uppercase text-[var(--fg-muted)]">{BRAND.tokenSymbol} Balance</div>
-                <div className="text-sm font-semibold mt-0.5">
+                <div className="text-sm font-semibold sm:mt-0.5 tabular-nums truncate">
                   {onchain.inkf !== null ? onchain.inkf.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}
                 </div>
               </div>
-              <div>
+              <div className="min-w-0 flex items-center justify-between sm:block border-t border-[var(--border)]/60 pt-2.5 sm:border-t-0 sm:pt-0">
                 <div className="text-[10px] uppercase text-[var(--fg-muted)]">Holding Value</div>
-                <div className="text-sm font-semibold mt-0.5 text-emerald-600 dark:text-emerald-400">
+                <div className="text-sm font-semibold sm:mt-0.5 tabular-nums text-emerald-600 dark:text-emerald-400">
                   {onchain.usdValue !== null ? `$${onchain.usdValue.toFixed(2)}` : "—"}
                 </div>
               </div>
