@@ -40,6 +40,7 @@ export default function HomePage() {
   const { lang, user, refreshUser, privyEnabled, openLogin } = useApp();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
+  const [copiedCa, setCopiedCa] = useState(false);
   const [tab, setTab] = useState<SnippetTab>("claude");
   const [walletBusy, setWalletBusy] = useState(false);
   const [liveMined, setLiveMined] = useState(14.2841);
@@ -238,9 +239,40 @@ wire_api = "responses"`,
             </div>
           </div>
         </div>
-      </section>
 
-      {/* 2. WORKS WITH TOOLS — MARQUEE PANEL */}
+        <div className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {BRAND.tokenSymbol} Live
+            </span>
+            <span className="text-[var(--fg-muted)]">CA ({BRAND.tokenChain}):</span>
+            <strong className="text-[var(--fg)] break-all">{BRAND.tokenAddress}</strong>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(BRAND.tokenAddress);
+                setCopiedCa(true);
+                setTimeout(() => setCopiedCa(false), 1500);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[11px] hover:border-[var(--fg)] cursor-pointer transition-colors"
+            >
+              {copiedCa ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+              {copiedCa ? "Copied" : "Copy CA"}
+            </button>
+            <a
+              href={BRAND.tokenBuyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11px] font-semibold text-[var(--accent-fg)] hover:opacity-90 transition-opacity"
+            >
+              Buy {BRAND.tokenSymbol} <ArrowUpRight className="h-3 w-3" />
+            </a>
+          </div>
+        </div>
+      </section>
       <Reveal>
         <section className="bento-panel px-6 py-5 sm:px-10 flex flex-col md:flex-row md:items-center gap-4 md:gap-8 overflow-hidden">
           <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--fg-muted)]">
