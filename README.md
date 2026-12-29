@@ -27,7 +27,7 @@ Inkflow is a production AI inference gateway and crypto-native billing platform 
 - **Wallet & Social Auth** — Privy authentication (Email, Google, X, EVM wallet) plus EIP-191 SIWE wallet verification.
 - **ACID SQLite Persistence** — Powered by Cloudflare Workers + Durable Objects SQLite (`InkflowDB`).
 - **Admin Console (`/admin`)** — Treasury-wallet-gated dashboard for revenue KPIs, orders, API key controls, and 1-click USDC payout settlement.
-- **`$INKF` Credit Mining (Live on Ink)** — Real-time on-chain ERC-20 `$INKF` balance (`0x39FFeD9799c704E5327E8bD0Da3F15afe6454458`) × live DexScreener price verification and API credit claiming at `/credits`.
+- **`$INKF` Credit Mining (Live on Ink)** — Real-time on-chain ERC-20 `$INKF` balance (`0xe25a54C9573fe158f4667e45c1c71737fF8f8738`) × live DexScreener price verification and API credit claiming at `/credits`.
 
 ---
 
@@ -158,8 +158,8 @@ npx wrangler deploy
 - **Website**: [https://inkflow.trade](https://inkflow.trade)
 - **Docs**: [https://inkflow.trade/docs](https://inkflow.trade/docs)
 - **Free Chat**: [https://inkflow.trade/free-chat](https://inkflow.trade/free-chat)
-- **Buy `$INKF` (Hookit)**: [https://www.hookit.fun/token/0x39FFeD9799c704E5327E8bD0Da3F15afe6454458](https://www.hookit.fun/token/0x39FFeD9799c704E5327E8bD0Da3F15afe6454458)
-- **Chart (DexScreener)**: [https://dexscreener.com/ink/0x4761a09c8d4e9b0ce6acdb3de6e95aa3b47490bb6f2d9ad9cde2dc6dbf165b67](https://dexscreener.com/ink/0x4761a09c8d4e9b0ce6acdb3de6e95aa3b47490bb6f2d9ad9cde2dc6dbf165b67)
+- **Buy `$INKF` (Hookit)**: [https://www.hookit.fun/token/0xe25a54C9573fe158f4667e45c1c71737fF8f8738](https://www.hookit.fun/token/0xe25a54C9573fe158f4667e45c1c71737fF8f8738)
+- **Chart (DexScreener)**: [https://dexscreener.com/ink/0xe26174010e18eb9c214ba3fed42a3789df44ed2500e85364f9778c3bd3ea9988](https://dexscreener.com/ink/0xe26174010e18eb9c214ba3fed42a3789df44ed2500e85364f9778c3bd3ea9988)
 - **X (Twitter)**: [@inkflowtrade](https://x.com/inkflowtrade)
 
 ---

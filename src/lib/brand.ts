@@ -14,10 +14,10 @@ export const BRAND = {
   tokenStatus: "live" as "live" | "coming_soon",
   tokenAddress: envVal(
     "NEXT_PUBLIC_TOKEN_ADDRESS",
-    "0x39FFeD9799c704E5327E8bD0Da3F15afe6454458"
+    "0xe25a54C9573fe158f4667e45c1c71737fF8f8738"
   ),
-  tokenBuyUrl: "https://www.hookit.fun/token/0x39FFeD9799c704E5327E8bD0Da3F15afe6454458",
-  tokenChartUrl: "https://dexscreener.com/ink/0x4761a09c8d4e9b0ce6acdb3de6e95aa3b47490bb6f2d9ad9cde2dc6dbf165b67",
+  tokenBuyUrl: "https://www.hookit.fun/token/0xe25a54C9573fe158f4667e45c1c71737fF8f8738",
+  tokenChartUrl: "https://dexscreener.com/ink/0xe26174010e18eb9c214ba3fed42a3789df44ed2500e85364f9778c3bd3ea9988",
   sellerSharePct: 70,
   affiliateSharePct: 12,
   miningMaxUnclaimedUsd: 500,
